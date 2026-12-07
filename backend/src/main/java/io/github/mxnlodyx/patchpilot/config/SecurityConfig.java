@@ -49,7 +49,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            @Value("${server.servlet.session.cookie.name}") String sessionCookieName)
+            @Value("${server.servlet.session.cookie.name}") String sessionCookieName,
+            @Value("${patchpilot.auth.success-url}") String signInSuccessUrl)
             throws Exception {
         http.cors(Customizer.withDefaults());
 
@@ -67,7 +68,7 @@ public class SecurityConfig {
                                 (request, response, exception) -> response.setStatus(HttpStatus.FORBIDDEN.value())))
                 .oauth2Login(oauth2 -> oauth2
                         .userInfoEndpoint(userInfo -> userInfo.userService(customOAuth2UserService))
-                        .defaultSuccessUrl("/api/auth/me", true))
+                        .defaultSuccessUrl(signInSuccessUrl, true))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(
                                 SessionCreationPolicy.IF_REQUIRED))
