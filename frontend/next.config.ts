@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  redirects() {
+    return [
+      { source: "/sign-in", destination: "/", permanent: false },
+      // Spring completes OAuth before redirecting back to this URL.
+      { source: "/sign-in/callback", destination: "/dashboard", permanent: false },
+    ];
+  },
   experimental: {
     agentFeedback: true,
   },
