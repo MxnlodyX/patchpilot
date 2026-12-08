@@ -92,19 +92,8 @@
   line-height: 1.4;
 }
 
-.github:disabled {
-  cursor: not-allowed;
-}
-
 .github svg {
   flex: none;
-}
-
-.status {
-  margin: 13px 0 0;
-  color: #9baab6;
-  font-size: 0.8125rem;
-  line-height: 1.5;
 }
 
 @media (max-width: 480px) {
