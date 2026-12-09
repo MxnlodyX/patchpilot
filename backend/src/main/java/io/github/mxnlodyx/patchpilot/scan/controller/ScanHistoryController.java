@@ -13,17 +13,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.mxnlodyx.patchpilot.scan.dto.PatchSuggestionResponse;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanFinding;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanSummary;
+import io.github.mxnlodyx.patchpilot.scan.service.PatchSuggestionService;
 import io.github.mxnlodyx.patchpilot.scan.service.ScanService;
 
 @RestController
 @RequestMapping("/api/scans")
 class ScanHistoryController {
     private final ScanService scans;
+    private final PatchSuggestionService patchSuggestionService;
 
-    ScanHistoryController(ScanService scans) {
+    ScanHistoryController(ScanService scans, PatchSuggestionService patchSuggestionService) {
         this.scans = scans;
+        this.patchSuggestionService = patchSuggestionService;
     }
 
     @GetMapping
@@ -41,6 +45,12 @@ class ScanHistoryController {
         UUID userId = UUID.fromString(principal.getAttribute("userId"));
         ScanSummary scan = scans.summary(scanId, userId);
         return new ScanDetails(scan, scans.findings(scanId, userId));
+    }
+
+    @GetMapping("/{scanId}/patch_suggestions")
+    List<PatchSuggestionResponse> patchSuggestions(@PathVariable("scanId") UUID scanId, @AuthenticationPrincipal OAuth2User principal) {
+        UUID userId = UUID.fromString(principal.getAttribute("userId"));
+        return patchSuggestionService.patchSuggestion(scanId, userId);
     }
 
     record ScanDetails(ScanSummary scan, List<ScanFinding> findings) {}

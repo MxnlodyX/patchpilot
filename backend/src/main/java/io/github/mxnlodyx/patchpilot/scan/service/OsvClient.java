@@ -16,6 +16,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanFinding;
 import io.github.mxnlodyx.patchpilot.scan.service.NpmLockfileParser.Dependency;
+import tools.jackson.databind.JsonNode;
 
 @Component
 class OsvClient {
@@ -74,6 +75,35 @@ class OsvClient {
             }
             pending = nextPage;
         }
+    }
+
+    List<String> findNpmFixedVersions(String advisoryId, String packageName) {
+        JsonNode advisory = client.get().uri("/v1/vulns/{id}", advisoryId).retrieve().body(JsonNode.class);
+        if (advisory == null || !advisory.isObject()) {
+            throw new RestClientException("OSV returned an invalid advisory");
+        }
+
+        var versions = new LinkedHashSet<String>();
+        for (JsonNode affected : advisory.path("affected")) {
+            JsonNode pkg = affected.path("package");
+            if (!"npm".equals(pkg.path("ecosystem").asText()) || !packageName.equals(pkg.path("name").asText())) {
+                continue;
+            }
+
+            for (JsonNode range : affected.path("ranges")) {
+                String type = range.path("type").asText();
+                if (!"SEMVER".equals(type) && !"ECOSYSTEM".equals(type)) {
+                    continue;
+                }
+
+                for (JsonNode event : range.path("events")) {
+                    if (event.path("fixed").isTextual()) {
+                        versions.add(event.path("fixed").asText());
+                    }
+                }
+            }
+        }
+        return List.copyOf(versions);
     }
 
     private record OsvPackage(String ecosystem, String name) {}
