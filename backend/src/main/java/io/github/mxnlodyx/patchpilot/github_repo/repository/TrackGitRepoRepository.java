@@ -13,6 +13,7 @@ import io.github.mxnlodyx.patchpilot.github_repo.entity.TrackGitRepo;
 public interface TrackGitRepoRepository extends JpaRepository<TrackGitRepo, UUID> {
 
     Optional<TrackGitRepo> findByUser_IdAndGithubRepoId(UUID userId, Long githubRepoId);
+    Optional<TrackGitRepo> findByIdAndUser_Id(UUID id, UUID userId);
 
     @Modifying
     @Query(value = """
