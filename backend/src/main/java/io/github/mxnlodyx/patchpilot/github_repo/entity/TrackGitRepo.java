@@ -44,12 +44,6 @@ public class TrackGitRepo {
     protected TrackGitRepo() {
     }
 
-    public TrackGitRepo(User user, Long githubRepoId, String fullName) {
-        this.user = user;
-        this.githubRepoId = githubRepoId;
-        this.fullName = fullName;
-    }
-
     @PrePersist
     protected void onCreate() {
         this.createdAt = Instant.now();
@@ -57,10 +51,6 @@ public class TrackGitRepo {
 
     public UUID getId() {
         return id;
-    }
-
-    public User getUser() {
-        return user;
     }
 
     public Long getGithubRepoId() {

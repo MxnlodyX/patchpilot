@@ -11,7 +11,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.mxnlodyx.patchpilot.github_repo.repository.TrackGitRepoRepository;
 import io.github.mxnlodyx.patchpilot.scan.dto.BranchListResponse;
-import io.github.mxnlodyx.patchpilot.scan.dto.PatchSuggestionResponse;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanResponse;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanFinding;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanSummary;

@@ -19,7 +19,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             VALUES (:githubId, :githubUsername, :email, :fullName, :avatarUrl)
             ON CONFLICT (github_id) DO NOTHING
             """,nativeQuery = true)
-        int insertIfAbsent(
+    void insertIfAbsent(
             @Param("githubId") Long githubId,
             @Param("githubUsername") String githubUsername,
             @Param("email") String email,

@@ -57,20 +57,6 @@ public class User {
     protected User() {
     }
 
-    public User(
-            Long githubId,
-            String githubUsername,
-            String email,
-            String fullName,
-            String avatarUrl) {
-        this.githubId = githubId;
-        this.githubUsername = githubUsername;
-        this.email = email;
-        this.fullName = fullName;
-        this.avatarUrl = avatarUrl;
-        this.lastLoginAt = Instant.now();
-    }
-
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();
@@ -99,26 +85,6 @@ public class User {
         return id;
     }
 
-    public Long getGithubId() {
-        return githubId;
-    }
-
-    public String getGithubUsername() {
-        return githubUsername;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public String getFullName() {
-        return fullName;
-    }
-
-    public String getAvatarUrl() {
-        return avatarUrl;
-    }
-
     public Role getRole() {
         return role;
     }
@@ -127,15 +93,4 @@ public class User {
         return active;
     }
 
-    public Instant getLastLoginAt() {
-        return lastLoginAt;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
 }
