@@ -69,6 +69,14 @@ public class ScanRepository {
         return jdbc.query(SCAN_SUMMARIES + " AND s.id = ?", SUMMARY_MAPPER, userId, scanId).stream().findFirst();
     }
 
+    public Optional<Long> findGithubRepositoryId(UUID scanId, UUID userId) {
+        return jdbc.query("""
+                SELECT r.github_repo_id
+                FROM scans s JOIN tracked_repositories r ON r.id = s.tracked_repository_id
+                WHERE s.id = ? AND r.user_id = ?
+                """, (rs, rowNum) -> rs.getLong("github_repo_id"), scanId, userId).stream().findFirst();
+    }
+
     public List<ScanFinding> findings(UUID scanId, UUID userId) {
         return jdbc.query("""
                 SELECT f.advisory_id, f.ecosystem, f.package_name, f.installed_version

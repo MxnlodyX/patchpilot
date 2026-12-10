@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -33,6 +34,15 @@ public class PatchSuggestionService {
     }
 
     public List<PatchSuggestionResponse> patchSuggestion(UUID scanId, UUID userId) {
+        return findSuggestions(scanId, userId, key -> true);
+    }
+
+    List<PatchSuggestionResponse> patchSuggestionsFor(UUID scanId, UUID userId, Set<Dependency> dependencies) {
+        return findSuggestions(scanId, userId, key -> "npm".equals(key.ecosystem())
+                && dependencies.contains(new Dependency(key.packageName(), key.installedVersion())));
+    }
+
+    private List<PatchSuggestionResponse> findSuggestions(UUID scanId, UUID userId, Predicate<PackageVersion> include) {
         var scan = scans.summary(scanId, userId);
         if (!"COMPLETED".equals(scan.status())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scan is not completed yet");
@@ -42,8 +52,9 @@ public class PatchSuggestionService {
         for (var finding : scans.findings(scanId, userId)) {
             var key = new PackageVersion(finding.ecosystem(), finding.packageName(), finding.installedVersion());
 
-            advisoriesByPackage.computeIfAbsent(key, ignored -> new LinkedHashSet<>())
-                    .add(finding.advisoryId());
+            if (include.test(key)) {
+                advisoriesByPackage.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(finding.advisoryId());
+            }
         }
 
         var suggestions = new ArrayList<PatchSuggestionResponse>();

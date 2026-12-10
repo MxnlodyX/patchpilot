@@ -1,8 +1,10 @@
 package io.github.mxnlodyx.patchpilot.scan.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -23,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 class GitHubScanSource {
-    private static final int MAX_LOCKFILE_BYTES = 5 * 1024 * 1024;
+    private static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
     private final RestClient client;
     private final ObjectMapper mapper;
 
@@ -93,6 +95,20 @@ class GitHubScanSource {
     }
 
     List<String> findLockfiles(Snapshot snapshot, String accessToken) {
+        var lockfiles = treeEntries(snapshot, accessToken).stream()
+                .filter(entry -> "blob".equals(entry.type()) && !"120000".equals(entry.mode()))
+                .map(TreeEntry::path)
+                .filter(path -> path.equals("package-lock.json") || path.endsWith("/package-lock.json"))
+                .filter(path -> !path.startsWith("node_modules/") && !path.contains("/node_modules/"))
+                .sorted().toList();
+        if (lockfiles.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "No package-lock.json found on the selected branch");
+        }
+        return lockfiles;
+    }
+
+    private List<TreeEntry> treeEntries(Snapshot snapshot, String accessToken) {
         if (snapshot.treeSha() == null || !snapshot.treeSha().matches("[a-f0-9]{40,64}")) {
             throw new RestClientException("GitHub did not return the commit tree");
         }
@@ -108,44 +124,50 @@ class GitHubScanSource {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "GitHub could not list the whole repository. Enter a package-lock.json path to scan.");
         }
-        List<String> lockfiles = tree.tree().stream()
-                .filter(entry -> "blob".equals(entry.type()) && !"120000".equals(entry.mode()))
-                .map(TreeEntry::path)
-                .filter(path -> path.equals("package-lock.json") || path.endsWith("/package-lock.json"))
-                .filter(path -> !path.startsWith("node_modules/") && !path.contains("/node_modules/"))
-                .sorted().toList();
-        if (lockfiles.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "No package-lock.json found on the selected branch");
-        }
-        return lockfiles;
+        return tree.tree();
     }
 
     JsonNode readLockfile(Snapshot snapshot, String path, String accessToken) {
-        byte[] contents = client.get()
-                .uri(builder -> builder.pathSegment("repos", snapshot.owner(), snapshot.repository(), "contents")
-                        .pathSegment(path.split("/")).queryParam("ref", snapshot.sha()).build())
+        try {
+            return mapper.readTree(readFile(snapshot, path, accessToken));
+        } catch (JacksonException exception) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Lockfile is not valid JSON", exception);
+        }
+    }
+
+    String readFile(Snapshot snapshot, String path, String accessToken) {
+        return findFile(snapshot, path, accessToken)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Could not read " + path + " at the selected commit"));
+    }
+
+    Optional<String> findFile(Snapshot snapshot, String path, String accessToken) {
+        return client.get()
+                .uri(builder -> {
+                    var segments = path.split("/");
+                    var values = new ArrayList<>(List.of(snapshot.owner(), snapshot.repository()));
+                    builder.pathSegment("repos", "{owner}", "{repository}", "contents");
+                    for (int i = 0; i < segments.length; i++) {
+                        builder.pathSegment("{segment" + i + "}");
+                        values.add(segments[i]);
+                    }
+                    return builder.queryParam("ref", snapshot.sha()).build(values.toArray());
+                })
                 .headers(headers -> headers.setBearerAuth(accessToken))
                 .header("Accept", "application/vnd.github.raw+json")
                 .exchange((request, response) -> {
                     if (response.getStatusCode().value() == 404) {
-                        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                                "Could not read package-lock.json at the selected path and commit");
+                        return Optional.empty();
                     }
                     if (!response.getStatusCode().is2xxSuccessful()) {
-                        throw new RestClientException("GitHub could not return the lockfile");
+                        throw new RestClientException("GitHub could not return the requested file");
                     }
-                    byte[] body = response.getBody().readNBytes(MAX_LOCKFILE_BYTES + 1);
-                    if (body.length > MAX_LOCKFILE_BYTES) {
-                        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Lockfile exceeds 5 MiB");
+                    byte[] body = response.getBody().readNBytes(MAX_FILE_BYTES + 1);
+                    if (body.length > MAX_FILE_BYTES) {
+                        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Requested file exceeds 5 MiB");
                     }
-                    return body;
+                    return Optional.of(new String(body, StandardCharsets.UTF_8));
                 });
-        try {
-            return mapper.readTree(contents);
-        } catch (JacksonException exception) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Lockfile is not valid JSON", exception);
-        }
     }
 
     record Snapshot(String owner, String repository, String branch, String sha, String treeSha) {}
