@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.mxnlodyx.patchpilot.scan.dto.BatchPatchResponse.Upgrade;
+import io.github.mxnlodyx.patchpilot.scan.dto.PatchPullRequestResponse;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanFinding;
 import io.github.mxnlodyx.patchpilot.scan.dto.ScanSummary;
 
@@ -88,5 +90,25 @@ public class ScanRepository {
                 """, (rs, rowNum) -> new ScanFinding(
                 rs.getString("advisory_id"), rs.getString("ecosystem"),
                 rs.getString("package_name"), rs.getString("installed_version")), scanId, userId);
+    }
+
+    @Transactional
+    public void recordPatchPullRequest(UUID scanId, UUID userId, String branch, PatchPullRequestResponse pull,
+            List<Upgrade> upgrades) {
+        UUID patchId = jdbc.queryForObject("""
+                INSERT INTO patch_pull_requests (tracked_repository_id, target_branch, github_pr_number, status)
+                SELECT r.id, ?, ?, ? FROM scans s JOIN tracked_repositories r ON r.id = s.tracked_repository_id
+                WHERE s.id = ? AND r.user_id = ?
+                ON CONFLICT (tracked_repository_id, github_pr_number)
+                DO UPDATE SET status = EXCLUDED.status RETURNING id
+                """, UUID.class, branch, pull.number(), pull.status(), scanId, userId);
+        jdbc.batchUpdate("""
+                INSERT INTO patch_findings (patch_pr_id, scan_finding_id, target_version)
+                SELECT ?, id, ? FROM scan_findings
+                WHERE scan_id = ? AND ecosystem = 'npm' AND package_name = ? AND installed_version = ?
+                ON CONFLICT (patch_pr_id, scan_finding_id) DO NOTHING
+                """, upgrades.stream().map(upgrade -> new Object[] {
+                        patchId, upgrade.targetVersion(), scanId, upgrade.packageName(), upgrade.installedVersion()
+                }).toList());
     }
 }

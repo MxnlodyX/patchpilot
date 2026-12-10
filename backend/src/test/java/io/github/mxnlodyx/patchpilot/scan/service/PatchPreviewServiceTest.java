@@ -164,6 +164,7 @@ class PatchPreviewServiceTest {
 
         assertThat(result.upgrades()).containsExactly(new Upgrade("example-package", "1.9.0", "1.12.0", "package-lock.json"));
         assertThat(result.files()).containsExactly(new FileChange("package-lock.json", lockfile, updated));
+        assertThat(result.previewFingerprint()).matches("[a-f0-9]{64}");
         verify(osv).findNpmAdvisories(List.of(new Dependency("example-package", "1.12.0")));
     }
 

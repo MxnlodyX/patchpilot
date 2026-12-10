@@ -4,7 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.stream.Collectors;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -106,6 +109,16 @@ class GitHubScanSource {
                     "No package-lock.json found on the selected branch");
         }
         return lockfiles;
+    }
+
+    Map<String, String> regularFileModes(Snapshot snapshot, Collection<String> paths, String accessToken) {
+        var modes = treeEntries(snapshot, accessToken).stream().filter(entry -> paths.contains(entry.path())
+                && "blob".equals(entry.type()) && ("100644".equals(entry.mode()) || "100755".equals(entry.mode())))
+                .collect(Collectors.toMap(TreeEntry::path, TreeEntry::mode));
+        if (modes.size() != paths.size()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Patch files must be regular files on the scanned branch");
+        }
+        return modes;
     }
 
     private List<TreeEntry> treeEntries(Snapshot snapshot, String accessToken) {

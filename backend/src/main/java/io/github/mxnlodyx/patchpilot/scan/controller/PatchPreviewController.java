@@ -18,16 +18,32 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.mxnlodyx.patchpilot.scan.dto.BatchPatchPreviewRequest;
 import io.github.mxnlodyx.patchpilot.scan.dto.BatchPatchResponse;
 import io.github.mxnlodyx.patchpilot.scan.dto.PatchPreviewRequest;
+import io.github.mxnlodyx.patchpilot.scan.dto.PatchPullRequestResponse;
 import io.github.mxnlodyx.patchpilot.scan.dto.PatchResponse;
 import io.github.mxnlodyx.patchpilot.scan.service.PatchPreviewService;
+import io.github.mxnlodyx.patchpilot.scan.service.PatchPullRequestService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 @RestController
 class PatchPreviewController {
     private final PatchPreviewService patches;
+    private final PatchPullRequestService pullRequests;
 
-    PatchPreviewController(PatchPreviewService patches) {
+    PatchPreviewController(PatchPreviewService patches, PatchPullRequestService pullRequests) {
         this.patches = patches;
+        this.pullRequests = pullRequests;
+    }
+
+    @PostMapping("/api/scans/{scanId}/patch-pull-requests")
+    PatchPullRequestResponse createPullRequest(@PathVariable("scanId") UUID scanId,
+            @Valid @RequestBody CreatePullRequest request,
+            @AuthenticationPrincipal OAuth2User principal,
+            @RegisteredOAuth2AuthorizedClient("github") OAuth2AuthorizedClient githubClient) {
+        UUID userId = UUID.fromString(principal.getAttribute("userId"));
+        return pullRequests.create(scanId, userId, request.selection().dependencies(), request.previewFingerprint(),
+                githubClient.getAccessToken().getTokenValue());
     }
 
     @PostMapping("/api/scans/{scanId}/patch-preview")
@@ -45,11 +61,16 @@ class PatchPreviewController {
             @AuthenticationPrincipal OAuth2User principal,
             @RegisteredOAuth2AuthorizedClient("github") OAuth2AuthorizedClient githubClient) {
         UUID userId = UUID.fromString(principal.getAttribute("userId"));
-        return patches.previewSelected(scanId, userId, request.dependencies(), githubClient.getAccessToken().getTokenValue());
+        var preview = patches.previewSelected(scanId, userId, request.dependencies(), githubClient.getAccessToken().getTokenValue());
+        pullRequests.rememberPreview(scanId, userId, request.dependencies(), preview);
+        return preview;
     }
 
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ProblemDetail> handlePreviewError(ResponseStatusException exception) {
         return ResponseEntity.status(exception.getStatusCode()).body(exception.getBody());
     }
+
+    record CreatePullRequest(@NotNull @Valid BatchPatchPreviewRequest selection,
+                             @NotNull @Pattern(regexp = "[a-f0-9]{64}") String previewFingerprint) {}
 }
