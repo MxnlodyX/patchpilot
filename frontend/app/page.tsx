@@ -36,7 +36,7 @@ export default function SignIn() {
 
         <h1 id="sign-in-title" className={styles.heading}>Sign in</h1>
         <p className={styles.description}>
-          Use your GitHub account to access your workspace.
+          Continue to your PatchPilot workspace.
         </p>
 
         <a

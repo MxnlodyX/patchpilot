@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "PatchPilot", template: "%s · PatchPilot" },
-  description: "A GitHub-connected workspace for application security and dependency patching.",
+  description: "Scan GitHub branches for npm dependency advisories.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
