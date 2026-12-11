@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
-import { DashboardPlaceholder } from "../_components/dashboard-page-header";
+import DashboardPageHeader from "../_components/dashboard-page-header";
+import { ScanHistory } from "../_components/scan-history";
 
-const title = "Scan History";
-
-export const metadata: Metadata = { title };
+export const metadata: Metadata = { title: "Scan history" };
 
 export default function Page() {
-  return <DashboardPlaceholder title={title} />;
+  return (
+    <>
+      <DashboardPageHeader title="Scan history" description="Review previous scans, branch snapshots and advisory findings." />
+      <ScanHistory />
+    </>
+  );
 }
