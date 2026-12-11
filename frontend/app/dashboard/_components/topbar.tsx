@@ -1,72 +1,113 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useSelectedLayoutSegment } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { postAuthenticated } from "@/lib/api/client";
+import type { AccountProfile } from "@/lib/auth/session";
+import { dashboardSections } from "../navigation";
 import DashboardIcon from "./dashboard-icon";
 
-const toggleClass = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-zinc-400 hover:bg-zinc-800 hover:text-white focus-visible:outline-indigo-400";
-
-export default function Topbar({
-  sectionLabel,
-  sidebarCollapsed,
-  mobileSidebarOpen,
-  onExpandSidebar,
-  onToggleMobileSidebar,
-}: {
-  sectionLabel: string;
-  sidebarCollapsed: boolean;
-  mobileSidebarOpen: boolean;
-  onExpandSidebar: () => void;
-  onToggleMobileSidebar: () => void;
+function AccountAvatar({ name, url, size, onError }: {
+  name: string;
+  url: string | null;
+  size: number;
+  onError: (url: string) => void;
 }) {
   return (
-    <header className="relative z-30 flex h-15 shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-[#0b0b0d] px-4 sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <button
-          type="button"
-          aria-label={mobileSidebarOpen ? "Close sidebar" : "Open sidebar"}
-          aria-expanded={mobileSidebarOpen}
-          aria-controls="dashboard-sidebar"
-          onClick={onToggleMobileSidebar}
-          className={`${toggleClass} md:hidden`}
-        >
-          <DashboardIcon name="menu" />
-        </button>
-        {sidebarCollapsed && (
-          <button
-            type="button"
-            aria-label="Expand sidebar"
-            aria-controls="dashboard-sidebar"
-            onClick={onExpandSidebar}
-            className={`${toggleClass} hidden md:grid`}
-          >
-            <DashboardIcon name="panel" className="size-4 -scale-x-100" />
-          </button>
-        )}
-        <nav aria-label="Breadcrumb">
-          <ol className="flex items-center gap-2.5 text-[13px] sm:gap-3">
-            <li className="hidden text-zinc-400 min-[380px]:block">Workspace</li>
-            <li aria-hidden="true" className="hidden text-zinc-500 min-[380px]:block">
-              <DashboardIcon name="chevron" className="size-3" />
-            </li>
-            <li aria-current="page" className="font-semibold text-zinc-100">{sectionLabel}</li>
-          </ol>
-        </nav>
-      </div>
+    <span className="pp-account-avatar" aria-hidden="true">
+      {url ? (
+        <Image src={url} alt="" width={size} height={size} unoptimized onError={() => onError(url)} />
+      ) : Array.from(name)[0]?.toUpperCase()}
+    </span>
+  );
+}
 
-      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <button
-          type="button"
-          disabled
-          aria-label="Search workspace"
-          className="inline-flex h-9 items-center gap-2.5 rounded-lg border border-zinc-800 bg-[#161618] px-2.5 text-left text-[13px] text-zinc-400 sm:w-52 lg:w-[253px]"
-        >
-          <DashboardIcon name="search" />
-          <span className="hidden sm:inline">Search anything…</span>
-        </button>
-        <button type="button" disabled aria-label="Notifications" className="grid size-8 place-items-center rounded-md text-zinc-400">
-          <DashboardIcon name="bell" className="size-5" />
-        </button>
-        <div className="border-l border-zinc-800 pl-2 sm:pl-3">
-          <button type="button" disabled aria-label="Help" className="grid size-8 place-items-center rounded-md text-zinc-400">
-            <DashboardIcon name="help" className="size-4.5" />
+export default function Topbar({ profile }: { profile: AccountProfile }) {
+  const activeSegment = useSelectedLayoutSegment();
+  const account = useRef<HTMLDivElement>(null);
+  const profileButton = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [failedAvatar, setFailedAvatar] = useState<string>();
+  const [signingOut, setSigningOut] = useState(false);
+  const [error, setError] = useState("");
+  const displayName = profile.name || profile.username || "Account";
+  const avatarUrl = profile.avatarUrl === failedAvatar ? null : profile.avatarUrl;
+
+  useEffect(() => {
+    if (!accountOpen) return;
+
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !account.current?.contains(event.target)) setAccountOpen(false);
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [accountOpen]);
+
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setError("");
+    try {
+      const response = await postAuthenticated("/api/auth/logout", new AbortController().signal);
+      if (response?.ok) window.location.replace("/");
+      else if (response) throw new Error("Sign out failed");
+    } catch {
+      setError("Could not sign out. Try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  return (
+    <header className="pp-topbar">
+      <div className="pp-topbar-inner">
+        <Link href="/dashboard" className="pp-brand">
+          <DashboardIcon name="brand" className="size-5 shrink-0" />
+          PatchPilot
+        </Link>
+        <nav aria-label="Workspace navigation" className="pp-nav">
+          {dashboardSections.map(({ label, href, segment }) => (
+            <Link key={href} href={href} aria-current={segment === activeSegment ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <div ref={account} className="pp-session"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && accountOpen) {
+              event.stopPropagation();
+              setAccountOpen(false);
+              profileButton.current?.focus();
+            }
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setAccountOpen(false);
+          }}>
+          <button ref={profileButton} type="button" className="pp-account-trigger"
+            aria-label={`Account for ${displayName}`} aria-expanded={accountOpen} aria-controls={panelId}
+            onClick={() => setAccountOpen((open) => !open)}>
+            <AccountAvatar name={displayName} url={avatarUrl} size={28} onError={setFailedAvatar} />
+            <span className="pp-account-trigger-name">{displayName}</span>
+            <DashboardIcon name="chevron" className="pp-account-chevron" />
           </button>
+          <div id={panelId} className="pp-account-panel" hidden={!accountOpen}>
+            <div className="pp-account-profile">
+              <AccountAvatar name={displayName} url={avatarUrl} size={36} onError={setFailedAvatar} />
+              <div className="pp-account-identity">
+                <p>{displayName}</p>
+                {profile.username && <p className="pp-help">@{profile.username}</p>}
+              </div>
+            </div>
+            <button type="button" className="pp-account-sign-out" onClick={signOut} aria-disabled={signingOut}>
+              <DashboardIcon name="signOut" />
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+            {error && <p role="alert" className="pp-account-error pp-error">{error}</p>}
+          </div>
         </div>
       </div>
     </header>

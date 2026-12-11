@@ -1,19 +1,15 @@
 import type { ReactNode } from "react";
 
-export default function DashboardPageHeader({
-  title,
-  description,
-  actions,
-}: {
+export default function DashboardPageHeader({ title, description, actions }: {
   title: string;
   description: string;
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+    <header className="pp-page-header">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-        <p className="mt-2 text-sm text-zinc-400">{description}</p>
+        <h1>{title}</h1>
+        <p>{description}</p>
       </div>
       {actions}
     </header>
