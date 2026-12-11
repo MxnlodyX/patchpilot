@@ -3,7 +3,12 @@ package io.github.mxnlodyx.patchpilot.scan.service;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
@@ -18,17 +23,20 @@ import io.github.mxnlodyx.patchpilot.scan.repository.ScanRepository;
 
 @Service
 public class ScanService {
+    private static final Logger log = LoggerFactory.getLogger(ScanService.class);
     private final TrackGitRepoRepository repositories;
     private final GitHubScanSource github;
     private final OsvClient osv;
     private final ScanRepository scans;
+    private final TaskExecutor executor;
 
     ScanService(TrackGitRepoRepository repositories, GitHubScanSource github, OsvClient osv,
-            ScanRepository scans) {
+            ScanRepository scans, @Qualifier("applicationTaskExecutor") TaskExecutor executor) {
         this.repositories = repositories;
         this.github = github;
         this.osv = osv;
         this.scans = scans;
+        this.executor = executor;
     }
 
     public BranchListResponse listBranches(UUID trackedRepositoryId, UUID userId, String accessToken) {
@@ -55,11 +63,37 @@ public class ScanService {
 
     public ScanResponse scan(UUID trackedRepositoryId, UUID userId, String branch, String path, String accessToken) {
         long githubRepoId = accessibleGithubRepoId(trackedRepositoryId, userId);
+        UUID scanId = createScan(trackedRepositoryId);
+        return runScan(scanId, githubRepoId, branch, path, accessToken);
+    }
+
+    public UUID startInBackground(UUID trackedRepositoryId, UUID userId, String branch, String path, String accessToken) {
+        long githubRepoId = accessibleGithubRepoId(trackedRepositoryId, userId);
+        UUID scanId = createScan(trackedRepositoryId);
+        try {
+            executor.execute(() -> {
+                try {
+                    runScan(scanId, githubRepoId, branch, path, accessToken);
+                } catch (RuntimeException failure) {
+                    log.warn("Background scan {} failed", scanId, failure);
+                }
+            });
+        } catch (RejectedExecutionException failure) {
+            scans.fail(scanId);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not start the scan", failure);
+        }
+        return scanId;
+    }
+
+    private UUID createScan(UUID trackedRepositoryId) {
         UUID scanId = UUID.randomUUID();
         if (!scans.start(scanId, trackedRepositoryId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This repository already has an active scan");
         }
+        return scanId;
+    }
 
+    private ScanResponse runScan(UUID scanId, long githubRepoId, String branch, String path, String accessToken) {
         try {
             var snapshot = github.resolveSnapshot(githubRepoId, branch, accessToken);
             scans.recordCommit(scanId, snapshot.branch(), snapshot.sha());

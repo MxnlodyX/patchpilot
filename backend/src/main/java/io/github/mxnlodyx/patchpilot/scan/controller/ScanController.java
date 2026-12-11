@@ -15,12 +15,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.mxnlodyx.patchpilot.scan.dto.BranchListResponse;
-import io.github.mxnlodyx.patchpilot.scan.dto.ScanResponse;
 import io.github.mxnlodyx.patchpilot.scan.service.ScanService;
 
 @RestController
@@ -46,10 +44,10 @@ class ScanController {
     }
 
     @PostMapping("/api/github/repositories/{trackedRepositoryId}/scans")
-    @ResponseStatus(HttpStatus.CREATED)
-    ScanResponse scan(@PathVariable("trackedRepositoryId") UUID trackedRepositoryId,
+    ResponseEntity<?> scan(@PathVariable("trackedRepositoryId") UUID trackedRepositoryId,
             @RequestParam(name = "branch", required = false) String branch,
             @RequestParam(name = "path", required = false) String path,
+            @RequestParam(name = "background", defaultValue = "false") boolean background,
             @AuthenticationPrincipal OAuth2User principal,
             @RegisteredOAuth2AuthorizedClient("github") OAuth2AuthorizedClient githubClient) {
         if (branch != null && branch.isBlank()) {
@@ -60,7 +58,14 @@ class ScanController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a relative package-lock.json path");
         }
         UUID userId = UUID.fromString(principal.getAttribute("userId"));
-        return scanService.scan(trackedRepositoryId, userId, branch, path,
-                githubClient.getAccessToken().getTokenValue());
+        String accessToken = githubClient.getAccessToken().getTokenValue();
+        if (background) {
+            UUID scanId = scanService.startInBackground(trackedRepositoryId, userId, branch, path, accessToken);
+            return ResponseEntity.accepted().body(new ScanAccepted(scanId));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(scanService.scan(trackedRepositoryId, userId, branch, path, accessToken));
     }
+
+    record ScanAccepted(UUID scanId) {}
 }
