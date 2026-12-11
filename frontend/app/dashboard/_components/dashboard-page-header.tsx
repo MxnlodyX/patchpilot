@@ -15,7 +15,3 @@ export default function DashboardPageHeader({ title, description, actions }: {
     </header>
   );
 }
-
-export function DashboardPlaceholder({ title }: { title: string }) {
-  return <DashboardPageHeader title={title} description="This section is under development." />;
-}
