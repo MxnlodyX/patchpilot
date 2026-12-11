@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import ConnectRepository from "../_components/connect-repository";
 import DashboardPageHeader from "../_components/dashboard-page-header";
+import RepositoryBrowser from "../_components/repository-browser";
 
-const title = "Repositories";
-
-export const metadata: Metadata = { title };
+export const metadata: Metadata = { title: "Repositories" };
 
 export default function RepositoriesPage() {
   return (
-    <DashboardPageHeader
-      title={title}
-      description="Choose a GitHub repository to preview its details."
-      actions={<ConnectRepository />}
-    />
+    <>
+      <DashboardPageHeader title="Repositories" description="Find a GitHub repository and select a branch to scan." />
+      <RepositoryBrowser />
+    </>
   );
 }
